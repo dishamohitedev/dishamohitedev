@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/header.svg" alt="Disha Mohite — Hi, I’m Disha. I’m a Software Developer. Building web and mobile apps. B.E. Computer Science, Google Student Ambassador 2026." width="100%">
+  <img src="assets/header.svg" alt="Disha Mohite — Hi, I’m Disha. I’m a Software Developer. Full-Stack Development | Building practical web and mobile applications. B.E. Computer Science, Google Student Ambassador 2026." width="100%">
 </p>
 
 <p align="center">
