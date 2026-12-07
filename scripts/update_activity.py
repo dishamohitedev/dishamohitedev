@@ -8,12 +8,12 @@ BG='#050505'; TX='#F2F4F1'; CL='#4C7DFF'
 SF='CormorantGaramond-Medium.ttf'; SANS='Inter-Regular.otf'; SANSB='Inter-SemiBold.otf'; MONO='JetBrainsMono-Medium.ttf'
 LEVELS=['#14161d','#14307a','#173FAD','#4C7DFF','#9BBCFF']
 LANG_COLORS=['#173FAD','#4C7DFF','#78A2FF','#9BBCFF','#2A3A6B']
-EXCLUDE_LANGS=['Kotlin','C++','Swift','Objective-C','Ruby','CMake','Shell','Dockerfile','HTML','CSS']
+EXCLUDE_LANGS={'Kotlin','C++','Swift','Objective-C','Ruby','CMake','Shell','Dockerfile','HTML','CSS'}  # auto-generated / not mine
 OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','assets','activity.svg')
 
 QUERY='''query($login:String!){user(login:$login){
  followers{totalCount}
- repositories(ownerAffiliations:OWNER,first:100,privacy:PUBLIC){totalCount nodes{stargazerCount languages(first:10,orderBy:{field:SIZE,direction:DESC}){edges{size node{name}}}}}
+ repositories(ownerAffiliations:OWNER,first:100,privacy:PUBLIC){totalCount nodes{stargazerCount languages(first:12,orderBy:{field:SIZE,direction:DESC}){edges{size node{name}}}}}
  contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{contributionCount date weekday}}}}}}'''
 
 def fetch(login, token):
@@ -23,12 +23,10 @@ def fetch(login, token):
     if 'errors' in d: raise SystemExit(d['errors'])
     u=d['data']['user']; cal=u['contributionsCollection']['contributionCalendar']
     langs={}
-    excluded=set(EXCLUDE_LANGS)
     for r in u['repositories']['nodes']:
         for e in r['languages']['edges']:
-            name=e['node']['name']
-            if name in excluded: continue
-            langs[name]=langs.get(name,0)+e['size']
+            if e['node']['name'] in EXCLUDE_LANGS: continue
+            langs[e['node']['name']]=langs.get(e['node']['name'],0)+e['size']
     return dict(total=cal['totalContributions'],weeks=[[d['contributionCount'] for d in w['contributionDays']] for w in cal['weeks']],
         starts=[w['contributionDays'][0]['date'] for w in cal['weeks']],
         repos=u['repositories']['totalCount'],followers=u['followers']['totalCount'],
@@ -40,21 +38,15 @@ def demo():
     starts=[(start+datetime.timedelta(weeks=i)).isoformat() for i in range(53)]
     return dict(total=1803,weeks=weeks,starts=starts,repos=14,followers=10,stars=3,langs={'Dart':380,'Python':270,'C':200,'JavaScript':100,'HTML':50})
 
-def quartile_thresholds(weeks):
-    nz=sorted(n for w in weeks for n in w if n>0)
-    if not nz: return (0,0,0)
-    def pct(p):
-        k=(len(nz)-1)*p; lo=int(k); hi=min(lo+1,len(nz)-1)
-        return nz[lo]+(nz[hi]-nz[lo])*(k-lo)
-    return (pct(0.25),pct(0.50),pct(0.75))
+def thresholds(weeks):
+    vals=sorted(n for w in weeks for n in w if n>0)
+    if not vals: return (1,2,3)
+    q=lambda p: vals[min(len(vals)-1,int(p*len(vals)))]
+    return (q(.25),q(.5),q(.75))
 
 def level(n,th):
     if n==0: return 0
-    p25,p50,p75=th
-    if n<=p25: return 1
-    if n<=p50: return 2
-    if n<=p75: return 3
-    return 4
+    return 1 if n<=th[0] else 2 if n<=th[1] else 3 if n<=th[2] else 4
 
 def render(d):
     W=900; px=48; parts=[]; add=parts.append
@@ -66,17 +58,17 @@ def render(d):
     for i,(n,l) in enumerate(stats):
         x=px+i*(tw+12)
         add(f'<rect x="{x+.5:.1f}" y="{y+.5}" width="{tw-1:.1f}" height="88" rx="16" fill="#fff" fill-opacity=".06" stroke="#fff" stroke-opacity=".12"/>')
-        nn,_=text(SF,n,44,x+20,y+50,TX,features=('lnum',)); add(nn); ll,_=text(MONO,l,10,x+20,y+74,CL,spacing=1.2); add(ll)
+        nn,_=text(SF,n,44,x+20,y+50,TX,lining=True); add(nn); ll,_=text(MONO,l,10,x+20,y+74,CL,spacing=1.2); add(ll)
     # contribution graph
     y2=y+88+14; ch=204
     add(f'<rect x="{px+.5}" y="{y2+.5}" width="{W-2*px-1}" height="{ch}" rx="16" fill="#fff" fill-opacity=".06" stroke="#fff" stroke-opacity=".12"/>')
-    t,_=text(SF,f"{d['total']:,} contributions in the last year",26,px+20,y2+40,TX,features=('lnum',)); add(t)
+    t,_=text(SF,f"{d['total']:,} contributions in the last year",26,px+20,y2+40,TX,lining=True); add(t)
     right=W-px-20; mw=width(SANS,'More',11); bx=right-mw-8-5*14+3
     for i,c in enumerate(LEVELS): add(f'<rect x="{bx+i*14}" y="{y2+26}" width="11" height="11" rx="3" fill="{c}"/>')
     lt,_=text(SANS,'Less',11,bx-8,y2+36,TX,anchor='end',opacity=.6); add(lt)
     mt,_=text(SANS,'More',11,right,y2+36,TX,anchor='end',opacity=.6); add(mt)
-    weeks=d['weeks'][:53]; th=quartile_thresholds(weeks); gx=px+20; gy=y2+84-14+14; last=-1
-    for wi,w in enumerate(weeks):
+    th=thresholds(d['weeks']); gx=px+20; gy=y2+84-14+14; last=-1
+    for wi,w in enumerate(d['weeks'][:53]):
         m=int(d['starts'][wi][5:7])
         if m!=last and wi<51:
             mn=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m-1]
@@ -87,9 +79,7 @@ def render(d):
     y3=y2+ch+14; lh=132
     add(f'<rect x="{px+.5}" y="{y3+.5}" width="{W-2*px-1}" height="{lh}" rx="16" fill="#fff" fill-opacity=".06" stroke="#fff" stroke-opacity=".12"/>')
     t,_=text(SF,'Most used languages',26,px+20,y3+40,TX); add(t)
-    excluded=set(EXCLUDE_LANGS)
-    langs=sorted(((k,v) for k,v in d['langs'].items() if k not in excluded),key=lambda kv:-kv[1])
-    tot=sum(v for _,v in langs) or 1
+    langs=sorted(d['langs'].items(),key=lambda kv:-kv[1]); tot=sum(v for _,v in langs) or 1
     top=langs[:4]; other=sum(v for _,v in langs[4:])
     if other: top.append(('Other',other))
     bw=W-2*px-40; x=px+20; add(f'<clipPath id="bar"><rect x="{x}" y="{y3+58}" width="{bw}" height="12" rx="6"/></clipPath><g clip-path="url(#bar)">')
